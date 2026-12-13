@@ -1,0 +1,14 @@
+prefix=/Users/timbestler/Apps-Usefull/ThePlayer/ThirdParty/ffmpeg
+exec_prefix=${prefix}
+libdir=/Users/timbestler/Apps-Usefull/ThePlayer/ThirdParty/ffmpeg/lib
+includedir=/Users/timbestler/Apps-Usefull/ThePlayer/ThirdParty/ffmpeg/include
+
+Name: libavfilter
+Description: FFmpeg audio/video filtering library
+Version: 12.8.100
+Requires: 
+Requires.private: libavutil >= 61.19.100
+Conflicts:
+Libs: -L${libdir}  -lavfilter 
+Libs.private: -pthread -lm -lz
+Cflags: -I${includedir}
