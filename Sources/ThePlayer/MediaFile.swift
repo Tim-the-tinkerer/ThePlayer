@@ -14,6 +14,7 @@ struct AudioTrackInfo: Identifiable, Equatable {
     var label: String
     var sampleRate: Int
     var channels: Int
+    var codec: String
 }
 
 struct MediaProbe {
@@ -37,6 +38,9 @@ struct MediaProbe {
     var videoHardware: Bool
     var audioStream: Int
     var audioTracks: [AudioTrackInfo]
+    var videoBitRate: Int64
+    var audioBitRate: Int64
+    var formatBitRate: Int64
 }
 
 enum DecodedPicture {
@@ -146,7 +150,10 @@ final class MediaFile {
             textSubtitles: Int(raw.text_subtitles),
             videoHardware: raw.video_hardware != 0,
             audioStream: Int(raw.audio_stream),
-            audioTracks: Self.audioTracks(from: opened)
+            audioTracks: Self.audioTracks(from: opened),
+            videoBitRate: raw.video_bit_rate,
+            audioBitRate: raw.audio_bit_rate,
+            formatBitRate: raw.format_bit_rate
         )
     }
 
@@ -273,7 +280,8 @@ final class MediaFile {
                 streamIndex: Int(track.stream_index),
                 label: parts.joined(separator: "  "),
                 sampleRate: Int(track.sample_rate),
-                channels: channels
+                channels: channels,
+                codec: codec
             )
         }
         var seen: [String: Int] = [:]

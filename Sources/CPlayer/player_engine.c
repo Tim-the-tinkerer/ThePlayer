@@ -595,8 +595,15 @@ int player_probe(PlayerMedia *m, PlayerProbe *out) {
     out->pixel_aspect = 1.0;
     out->audio_stream = -1;
     out->video_hardware = m->video_hw;
-    if (m->fmt->iformat && m->fmt->iformat->name) {
-        copy_text(out->container, sizeof out->container, m->fmt->iformat->name);
+    if (m->fmt->iformat) {
+        const char *label = m->fmt->iformat->long_name;
+        if (!label || label[0] == '\0') {
+            label = m->fmt->iformat->name;
+        }
+        copy_text(out->container, sizeof out->container, label);
+    }
+    if (m->fmt->bit_rate > 0) {
+        out->format_bit_rate = m->fmt->bit_rate;
     }
     out->duration = stream_duration(m->fmt);
     out->fps = m->fps;
@@ -613,6 +620,9 @@ int player_probe(PlayerMedia *m, PlayerProbe *out) {
         out->width = par->width;
         out->height = par->height;
         copy_text(out->video_codec, sizeof out->video_codec, avcodec_get_name(par->codec_id));
+        if (par->bit_rate > 0) {
+            out->video_bit_rate = par->bit_rate;
+        }
         AVRational sar = av_guess_sample_aspect_ratio(m->fmt, stream, NULL);
         if (sar.num > 0 && sar.den > 0) {
             out->pixel_aspect = av_q2d(sar);
@@ -644,6 +654,9 @@ int player_probe(PlayerMedia *m, PlayerProbe *out) {
         out->sample_rate = par->sample_rate > 0 ? par->sample_rate : m->sample_rate;
         out->source_channels = par->ch_layout.nb_channels;
         copy_text(out->audio_codec, sizeof out->audio_codec, avcodec_get_name(par->codec_id));
+        if (par->bit_rate > 0) {
+            out->audio_bit_rate = par->bit_rate;
+        }
         if (out->title[0] == '\0') {
             meta_copy(out->title, sizeof out->title, stream->metadata, "title");
         }

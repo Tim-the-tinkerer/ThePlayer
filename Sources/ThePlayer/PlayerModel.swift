@@ -96,6 +96,7 @@ final class PlayerModel: ObservableObject {
     @Published var audioTracks: [AudioTrackInfo] = []
     @Published var activeAudioStream = -1
     @Published var isFullScreen = false
+    @Published var fileInfo: FileInfo?
 
     weak var window: NSWindow?
     var onPointer: (() -> Void)?
@@ -117,6 +118,8 @@ final class PlayerModel: ObservableObject {
     private var embeddedSubtitles: [SubtitleTrack] = []
     private var subtitleChoiceIsManual = false
     private var mediaReady = false
+    private var infoProbe: MediaProbe?
+    private var infoURL: URL?
     private var menuDepth = 0
     private var menuObservers: [NSObjectProtocol] = []
     private let subtitleQueue = DispatchQueue(label: "com.tim.theplayer.subtitles", qos: .utility)
@@ -225,6 +228,9 @@ final class PlayerModel: ObservableObject {
         cover = nil
         artist = ""
         detail = ""
+        infoProbe = nil
+        infoURL = nil
+        fileInfo = nil
         title = playlist[index].name
         status = "Opening…"
         window?.title = playlist[index].name
@@ -377,6 +383,7 @@ final class PlayerModel: ObservableObject {
         guard index != activeAudioStream else { return }
         activeAudioStream = index
         state.mutate { $0.audioStream = index }
+        publishFileInfo()
     }
 
     func togglePlaylist() {
@@ -862,6 +869,9 @@ final class PlayerModel: ObservableObject {
         if state.read({ $0.audioStream == nil }) {
             activeAudioStream = probe.audioStream
         }
+        infoProbe = probe
+        infoURL = url
+        publishFileInfo()
         if !probe.hasAudio {
             releaseAudio()
         }
@@ -1107,6 +1117,15 @@ final class PlayerModel: ObservableObject {
         if next != subtitleText {
             subtitleText = next
         }
+    }
+
+    private func publishFileInfo() {
+        guard let infoProbe, let infoURL else {
+            fileInfo = nil
+            return
+        }
+        let track = infoProbe.audioTracks.first { $0.streamIndex == activeAudioStream }
+        fileInfo = FileInfo.make(url: infoURL, probe: infoProbe, track: track)
     }
 
     private func describe(_ probe: MediaProbe) -> String {

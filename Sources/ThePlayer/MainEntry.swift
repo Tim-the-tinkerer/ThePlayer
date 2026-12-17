@@ -77,5 +77,6 @@ struct MainEntry {
     S              show or hide subtitles
     F              full screen
     L              playlist
+    Command-I      info for the current file
     """
 }

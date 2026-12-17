@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let shared = AppDelegate()
     let model = PlayerModel()
     private var window: NSWindow?
+    private var infoWindow: NSPanel?
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
 
@@ -118,6 +119,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let folder = fileMenu.addItem(withTitle: "Open Folder…", action: #selector(openFolder), keyEquivalent: "o")
         folder.keyEquivalentModifierMask = [.command, .shift]
         fileMenu.addItem(.separator())
+        let info = fileMenu.addItem(withTitle: "Get Info", action: #selector(showInfo), keyEquivalent: "i")
+        info.target = self
+        fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 
         let playbackItem = NSMenuItem()
@@ -162,6 +166,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSApp.mainMenu = main
         NSApp.windowsMenu = windowMenu
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(showInfo) {
+            return model.fileInfo != nil
+        }
+        return true
+    }
+
+    @objc private func showInfo() {
+        guard model.fileInfo != nil else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        if let infoWindow {
+            infoWindow.orderFront(nil)
+            return
+        }
+        let host = NSHostingView(rootView: FileInfoView(model: model))
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 420),
+            styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "Get Info"
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.backgroundColor = NSColor(srgbRed: 0.07, green: 0.07, blue: 0.08, alpha: 1)
+        panel.minSize = NSSize(width: 320, height: 220)
+        panel.contentView = host
+        if !panel.setFrameUsingName("ThePlayerGetInfo"), let window {
+            var frame = panel.frame
+            frame.origin.x = window.frame.maxX + 12
+            frame.origin.y = window.frame.maxY - frame.height
+            panel.setFrame(frame, display: false)
+        }
+        panel.setFrameAutosaveName("ThePlayerGetInfo")
+        panel.orderFront(nil)
+        infoWindow = panel
     }
 
     @objc private func openFiles() { model.openPanel(directories: false) }
@@ -209,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = """
         Open a file, or drop one on the window. Folders become a playlist. A subtitle file beside the video, such as Name.en.vtt, is picked up on its own. Drop a subtitle file, or use Playback → Subtitles → Open Subtitle File…, to choose one.
 
-        Space plays and pauses. Left and right seek five seconds, or thirty with Shift. Up and down change the volume. M mutes. S shows or hides subtitles. F fills the screen. In full screen the controls hide after the pointer rests, and come back when the pointer moves or clicks. Click the picture to play or pause. Double-click it for full screen.
+        Space plays and pauses. Left and right seek five seconds, or thirty with Shift. Up and down change the volume. M mutes. S shows or hides subtitles. F fills the screen. Command-I shows the codec, file size, frame rate, and the other details of the current file. In full screen the controls hide after the pointer rests, and come back when the pointer moves or clicks. Click the picture to play or pause. Double-click it for full screen.
 
         Playback → Audio chooses another audio track when the file has more than one. H.264, HEVC, and the other codecs VideoToolbox accepts are decoded there, and the software decoder is used when it does not.
 

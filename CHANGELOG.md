@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.12
+
+- File → Get Info shows the current file: its size, codec, frame rate, data rate, and the rest of the playback details.
+
 ## 1.0.11
 
 - A hardware picture advances. The screen was keeping the first frame because each new frame was drawn into the same image.

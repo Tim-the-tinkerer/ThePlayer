@@ -2,8 +2,8 @@ import Foundation
 
 enum AppInfo {
     static let name = "The Player"
-    static let fallbackVersion = "1.0.11"
-    static let fallbackBuild = "12"
+    static let fallbackVersion = "1.0.12"
+    static let fallbackBuild = "13"
     static let author = "Tim-the-tinkerer"
     static let github = "https://github.com/Tim-the-tinkerer"
 

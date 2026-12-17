@@ -53,6 +53,7 @@ enum SelfTest {
         if let error = volumeChecks() { return error }
         if let error = paceChecks() { return error }
         if let error = clockChecks() { return error }
+        if let error = fileInfoChecks() { return error }
         if let error = packagePathChecks() { return error }
         if let error = ffmpegCacheChecks() { return error }
         if let error = rejectTextFile() { return error }
@@ -293,6 +294,20 @@ enum SelfTest {
             if probe.hasVideo { return "wav probe reported video" }
             if probe.sampleRate != rate { return "wav sample rate is \(probe.sampleRate)" }
             if abs(probe.duration - 2) > 0.05 { return "wav duration is \(probe.duration)" }
+            let info = FileInfo.make(url: url, probe: probe, track: nil)
+            let rows = info.sections.flatMap(\.rows)
+            if !rows.contains(where: { $0.label == "Size" && !$0.value.isEmpty }) {
+                return "wav info omitted the file size"
+            }
+            if !rows.contains(where: { $0.label == "Codec" && $0.value.contains("PCM") }) {
+                return "wav info codec is \(rows)"
+            }
+            if !rows.contains(where: { $0.label == "Sample rate" && $0.value == "8 kHz" }) {
+                return "wav info sample rate is \(rows)"
+            }
+            if info.sections.contains(where: { $0.title == "Video" }) {
+                return "wav info invented a video section"
+            }
 
             var decoded = 0
             var peak = Float(0)
@@ -440,6 +455,80 @@ enum SelfTest {
         }
         print("ok  picture pace")
         return nil
+    }
+
+    private static func fileInfoChecks() -> String? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("the-player-info.bin")
+        do {
+            try Data(count: 1_500_000).write(to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let probe = MediaProbe(
+                hasVideo: true,
+                hasAudio: true,
+                width: 3840,
+                height: 2160,
+                sampleRate: 44100,
+                sourceChannels: 2,
+                duration: 10,
+                fps: 59.94,
+                rotation: -90,
+                pixelAspect: 1,
+                container: "QuickTime / MOV",
+                videoCodec: "hevc",
+                audioCodec: "aac",
+                title: "Truck",
+                artist: "",
+                cover: nil,
+                textSubtitles: 0,
+                videoHardware: true,
+                audioStream: 1,
+                audioTracks: [
+                    AudioTrackInfo(streamIndex: 1, label: "AAC", sampleRate: 44100, channels: 2, codec: "aac"),
+                ],
+                videoBitRate: 40_000_000,
+                audioBitRate: 128_000,
+                formatBitRate: 0
+            )
+            let info = FileInfo.make(url: url, probe: probe, track: probe.audioTracks[0])
+            let rows = Dictionary(uniqueKeysWithValues: info.sections.flatMap { section in
+                section.rows.map { ("\(section.title).\($0.label)", $0.value) }
+            })
+            func expect(_ key: String, _ value: String) -> String? {
+                guard rows[key] == value else { return "\(key) is \(rows[key] ?? "missing")" }
+                return nil
+            }
+            if info.name != "the-player-info.bin" { return "info name is \(info.name)" }
+            if let error = expect("File.Size", "1.50 MB") { return error }
+            if let error = expect("File.Format", "QuickTime / MOV") { return error }
+            if let error = expect("File.Duration", "0:10") { return error }
+            if let error = expect("File.Data rate", "1.20 Mb/s") { return error }
+            if let error = expect("File.Title", "Truck") { return error }
+            if rows["File.Artist"] != nil { return "empty artist was shown" }
+            if let error = expect("Video.Codec", "HEVC") { return error }
+            if let error = expect("Video.Dimensions", "3840×2160") { return error }
+            if let error = expect("Video.Frame rate", "59.94 fps") { return error }
+            if let error = expect("Video.Bit rate", "40.0 Mb/s") { return error }
+            if let error = expect("Video.Decoder", "Hardware") { return error }
+            if let error = expect("Video.Rotation", "-90°") { return error }
+            if rows["Video.Pixel aspect"] != nil { return "square pixels reported an aspect" }
+            if let error = expect("Audio.Codec", "AAC") { return error }
+            if let error = expect("Audio.Sample rate", "44.1 kHz") { return error }
+            if let error = expect("Audio.Channels", "stereo") { return error }
+            if let error = expect("Audio.Bit rate", "128 kb/s") { return error }
+            if rows["File.Where"]?.isEmpty != false { return "info omitted the folder" }
+
+            var rated = probe
+            rated.formatBitRate = 8_000_000
+            let ratedRows = FileInfo.make(url: url, probe: rated, track: nil).sections
+                .flatMap(\.rows)
+            if ratedRows.first(where: { $0.label == "Data rate" })?.value != "8.00 Mb/s" {
+                return "container data rate was \(ratedRows)"
+            }
+            print("ok  file info")
+            return nil
+        } catch {
+            return "file info fixture: \(error.localizedDescription)"
+        }
     }
 
     private static func clockChecks() -> String? {

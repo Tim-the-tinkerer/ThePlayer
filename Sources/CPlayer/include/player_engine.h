@@ -41,9 +41,13 @@ typedef struct PlayerProbe {
     double fps;
     double rotation;
     double pixel_aspect;
-    char container[64];
+    char container[128];
     char video_codec[80];
     char audio_codec[80];
+    /* Bits per second. Zero when the file does not say. */
+    int64_t video_bit_rate;
+    int64_t audio_bit_rate;
+    int64_t format_bit_rate;
     char title[256];
     char artist[256];
     int cover_width;
