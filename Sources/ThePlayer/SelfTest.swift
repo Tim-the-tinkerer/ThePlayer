@@ -51,6 +51,7 @@ enum SelfTest {
         if let error = subtitleChecks() { return error }
         if let error = pictureOrderChecks() { return error }
         if let error = volumeChecks() { return error }
+        if let error = equalizerChecks() { return error }
         if let error = paceChecks() { return error }
         if let error = clockChecks() { return error }
         if let error = fileInfoChecks() { return error }
@@ -425,6 +426,97 @@ enum SelfTest {
             return "a boolean zero volume was not restored"
         }
         print("ok  volume memory")
+        return nil
+    }
+
+    private static func equalizerChecks() -> String? {
+        if EqualizerPreset.bandCount != 10 { return "equalizer band count changed" }
+        if EqualizerPreset.frequencies != [32, 64, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000] {
+            return "equalizer frequencies changed"
+        }
+        guard let bass = EqualizerPreset.choice(id: "bass") else { return "bass preset is missing" }
+        if bass.gains != [7, 6, 4, 2, 0, 0, 0, 0, 0, 0] { return "bass preset gains changed" }
+        if EqualizerPreset.bandLabel(0) != "32" || EqualizerPreset.bandLabel(5) != "1k" {
+            return "equalizer band labels changed"
+        }
+        if EqualizerPreset.gainLabel(4.4) != "+4" || EqualizerPreset.gainLabel(-3.6) != "-4" {
+            return "equalizer gain labels changed"
+        }
+
+        let name = "the-player-eq-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let missing = EqualizerSettings.load(from: defaults)
+        if missing.presetID != EqualizerPreset.flatID || missing.gains.contains(where: { $0 != 0 }) {
+            return "a missing equalizer did not start flat"
+        }
+        EqualizerSettings.save(presetID: "bass", gains: [99], to: defaults)
+        let restored = EqualizerSettings.load(from: defaults)
+        if restored.presetID != "bass" || restored.gains != bass.gains {
+            return "the bass preset was not restored"
+        }
+        var custom = Array(repeating: Float(0), count: 10)
+        custom[0] = 3.5
+        custom[9] = -14
+        EqualizerSettings.save(presetID: EqualizerPreset.customID, gains: custom, to: defaults)
+        let loaded = EqualizerSettings.load(from: defaults)
+        if loaded.presetID != EqualizerPreset.customID || loaded.gains[0] != 3.5 || loaded.gains[9] != -12 {
+            return "a custom curve was not restored: \(loaded.gains)"
+        }
+        EqualizerSettings.save(presetID: EqualizerPreset.customID, gains: [1], to: defaults)
+        if EqualizerSettings.load(from: defaults).presetID != EqualizerPreset.flatID {
+            return "a short custom curve was kept"
+        }
+
+        let rate: Float = 48_000
+        let frames = 8192
+        var tone = [Float](repeating: 0, count: frames * 2)
+        for frame in 0..<frames {
+            let sample = 0.25 * sin(2 * Float.pi * 64 * Float(frame) / rate)
+            tone[frame * 2] = sample
+        }
+        let original = tone
+        let flat = EqualizerProcessor()
+        flat.prepare(sampleRate: rate, channels: 2, interleaved: true)
+        flat.setGains(Array(repeating: 0, count: 10))
+        tone.withUnsafeMutableBufferPointer { buffer in
+            flat.processInterleaved(buffer.baseAddress!, frames: frames, channels: 2)
+        }
+        for index in 0..<tone.count where abs(tone[index] - original[index]) > 0.0001 {
+            return "flat equalizer changed a sample"
+        }
+
+        func shaped(_ gains: [Float]) -> Float {
+            var samples = original
+            let processor = EqualizerProcessor()
+            processor.prepare(sampleRate: rate, channels: 2, interleaved: true)
+            processor.setGains(gains)
+            samples.withUnsafeMutableBufferPointer { buffer in
+                processor.processInterleaved(buffer.baseAddress!, frames: frames, channels: 2)
+            }
+            var left: Float = 0
+            var right: Float = 0
+            for frame in 4000..<frames {
+                left = max(left, abs(samples[frame * 2]))
+                right = max(right, abs(samples[frame * 2 + 1]))
+            }
+            if right > 0.001 { return -1 }
+            return left
+        }
+        let boosted = shaped(bass.gains)
+        if boosted < 0 { return "bass boost leaked into the other channel" }
+        if boosted < 0.34 { return "bass boost left a 64 Hz tone at \(boosted)" }
+        guard let treble = EqualizerPreset.choice(id: "treble") else { return "treble preset is missing" }
+        let bright = shaped(treble.gains)
+        if bright < 0 { return "treble boost leaked into the other channel" }
+        if bright >= boosted { return "treble boost raised 64 Hz more than bass (\(bright) vs \(boosted))" }
+
+        var loud = Array(repeating: Float(40), count: 10)
+        loud[3] = -40
+        let clamped = shaped(loud)
+        if clamped < 0 { return "clamped gains leaked into the other channel" }
+        if clamped > 4 { return "a 40 dB request was not clamped (\(clamped))" }
+        print("ok  equalizer")
         return nil
     }
 

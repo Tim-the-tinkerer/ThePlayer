@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.14
+
+- The equalizer starts flat. A preset is saved only after you choose one.
+
+## 1.0.13
+
+- Playback → Equalizer, and the EQ button, use Sonora's ten bands and presets. Gains run from −12 dB to +12 dB and are kept for the next launch.
+
 ## 1.0.12
 
 - File → Get Info shows the current file: its size, codec, frame rate, data rate, and the rest of the playback details.

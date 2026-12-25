@@ -97,6 +97,11 @@ final class PlayerModel: ObservableObject {
     @Published var activeAudioStream = -1
     @Published var isFullScreen = false
     @Published var fileInfo: FileInfo?
+    @Published var equalizerPresetID = EqualizerPreset.flatID
+    @Published var equalizerGains = Array(repeating: Float(0), count: EqualizerPreset.bandCount)
+
+    var equalizerPresetName: String { EqualizerPreset.name(for: equalizerPresetID) }
+    let equalizerProcessor = EqualizerProcessor()
 
     weak var window: NSWindow?
     var onPointer: (() -> Void)?
@@ -138,6 +143,10 @@ final class PlayerModel: ObservableObject {
 
     init() {
         volume = VolumeStore.load()
+        let storedEQ = EqualizerSettings.load()
+        equalizerPresetID = storedEQ.presetID
+        equalizerGains = storedEQ.gains
+        equalizerProcessor.setGains(storedEQ.gains)
         let thread = DecodeThread()
         self.thread = thread
         thread.owner = self
@@ -371,6 +380,37 @@ final class PlayerModel: ObservableObject {
         if volume > 0 { isMuted = false }
         VolumeStore.save(volume)
         audio?.setVolume(isMuted ? 0 : volume)
+    }
+
+    func selectEqualizerPreset(_ id: String) {
+        let presetID: String
+        let gains: [Float]
+        if id == EqualizerPreset.customID {
+            presetID = EqualizerPreset.customID
+            gains = equalizerGains
+        } else if let choice = EqualizerPreset.choice(id: id) {
+            presetID = choice.id
+            gains = choice.gains
+        } else {
+            return
+        }
+        applyEqualizer(presetID: presetID, gains: gains)
+    }
+
+    func setEqualizerBand(_ index: Int, gain: Float) {
+        guard equalizerGains.indices.contains(index) else { return }
+        let clamped = min(12, max(-12, gain))
+        guard equalizerGains[index] != clamped || equalizerPresetID != EqualizerPreset.customID else { return }
+        var gains = equalizerGains
+        gains[index] = clamped
+        applyEqualizer(presetID: EqualizerPreset.customID, gains: gains)
+    }
+
+    private func applyEqualizer(presetID: String, gains: [Float]) {
+        equalizerPresetID = presetID
+        equalizerGains = gains
+        equalizerProcessor.setGains(gains)
+        EqualizerSettings.save(presetID: presetID, gains: gains)
     }
 
     func toggleMute() {
@@ -698,6 +738,7 @@ final class PlayerModel: ObservableObject {
         do {
             try media.seek(to: target)
             ring?.reset(origin: target)
+            equalizerProcessor.noteDiscontinuity()
             ringOriginSet = true
             state.mutate {
                 $0.frames.removeAll()
@@ -824,7 +865,7 @@ final class PlayerModel: ObservableObject {
         if boundRing === ring, audio != nil { return }
         audio?.stop()
         boundRing = ring
-        guard let output = AudioOutput(ring: ring) else {
+        guard let output = AudioOutput(ring: ring, equalizer: equalizerProcessor) else {
             audio = nil
             status = "The speakers rejected this audio."
             if isPlaying { pause() }

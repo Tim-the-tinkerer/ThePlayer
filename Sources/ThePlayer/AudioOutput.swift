@@ -106,7 +106,7 @@ final class AudioOutput {
     private var source: AVAudioSourceNode?
     private(set) var isRunning = false
 
-    init?(ring: PCMRing) {
+    init?(ring: PCMRing, equalizer: EqualizerProcessor? = nil) {
         self.ring = ring
         let rate = Double(ring.rate)
         let channelCount = AVAudioChannelCount(ring.channels)
@@ -126,7 +126,9 @@ final class AudioOutput {
         ) else {
             return nil
         }
-        let node = AVAudioSourceNode(format: blockFormat) { [ring] isSilence, _, frameCount, audioBufferList in
+        equalizer?.prepare(sampleRate: Float(rate), channels: Int(channelCount), interleaved: true)
+        equalizer?.noteDiscontinuity()
+        let node = AVAudioSourceNode(format: blockFormat) { [ring, equalizer] isSilence, _, frameCount, audioBufferList in
             let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
             guard let data = buffers.first?.mData else {
                 isSilence.pointee = true
@@ -139,6 +141,7 @@ final class AudioOutput {
             if got < needed {
                 (destination + got * channels).update(repeating: 0, count: (needed - got) * channels)
             }
+            equalizer?.processInterleaved(destination, frames: needed, channels: channels)
             isSilence.pointee = ObjCBool(got == 0)
             return noErr
         }

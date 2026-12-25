@@ -237,6 +237,7 @@ struct ContentView: View {
 
                 Spacer(minLength: 12)
                 volume
+                EqualizerButton(model: model)
                 if model.audioTracks.count > 1 {
                     audioMenu
                 }

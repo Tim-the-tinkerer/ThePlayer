@@ -78,5 +78,6 @@ struct MainEntry {
     F              full screen
     L              playlist
     Command-I      info for the current file
+    EQ             ten-band equalizer, same presets as Sonora
     """
 }

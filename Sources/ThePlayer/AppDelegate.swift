@@ -137,6 +137,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let audio = NSMenuItem(title: "Audio", action: nil, keyEquivalent: "")
         audio.submenu = AudioMenu(model: model)
         playback.addItem(audio)
+        let equalizer = NSMenuItem(title: "Equalizer", action: nil, keyEquivalent: "")
+        equalizer.submenu = EqualizerMenu(model: model)
+        playback.addItem(equalizer)
         let subtitles = NSMenuItem(title: "Subtitles", action: nil, keyEquivalent: "")
         subtitles.submenu = SubtitleMenu(model: model)
         playback.addItem(subtitles)
@@ -256,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Space plays and pauses. Left and right seek five seconds, or thirty with Shift. Up and down change the volume. M mutes. S shows or hides subtitles. F fills the screen. Command-I shows the codec, file size, frame rate, and the other details of the current file. In full screen the controls hide after the pointer rests, and come back when the pointer moves or clicks. Click the picture to play or pause. Double-click it for full screen.
 
-        Playback → Audio chooses another audio track when the file has more than one. H.264, HEVC, and the other codecs VideoToolbox accepts are decoded there, and the software decoder is used when it does not.
+        Playback → Audio chooses another audio track when the file has more than one. Playback → Equalizer, and the EQ button, set ten bands from 32 Hz to 16 kHz. The presets are Flat, Bass Boost, Treble Boost, Vocal, Spoken Word, Rock, Pop, Jazz, Classical, Electronic, Acoustic, Hip-Hop, R&B, Loudness, and Custom. H.264, HEVC, and the other codecs VideoToolbox accepts are decoded there, and the software decoder is used when it does not.
 
         FFmpeg decodes the file. The picture is shown at its own size, and the samples are played at the file's sample rate. Subtitles are drawn on top. The Player does not write a new file.
         """
@@ -294,6 +297,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func chooseAudio(_ sender: NSMenuItem) {
         model.selectAudio(stream: sender.tag)
+    }
+
+    private final class EqualizerMenu: NSMenu, NSMenuDelegate {
+        private weak var model: PlayerModel?
+
+        init(model: PlayerModel) {
+            self.model = model
+            super.init(title: "Equalizer")
+            delegate = self
+        }
+
+        required init(coder: NSCoder) {
+            fatalError()
+        }
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            removeAllItems()
+            guard let model else { return }
+            for preset in EqualizerPreset.builtIn {
+                let item = addItem(withTitle: preset.name, action: #selector(AppDelegate.chooseEqualizer(_:)), keyEquivalent: "")
+                item.target = AppDelegate.shared
+                item.representedObject = preset.id
+                item.state = model.equalizerPresetID == preset.id ? .on : .off
+            }
+            let custom = addItem(withTitle: "Custom", action: #selector(AppDelegate.chooseEqualizer(_:)), keyEquivalent: "")
+            custom.target = AppDelegate.shared
+            custom.representedObject = EqualizerPreset.customID
+            custom.state = model.equalizerPresetID == EqualizerPreset.customID ? .on : .off
+        }
+    }
+
+    @objc private func chooseEqualizer(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        model.selectEqualizerPreset(id)
     }
 
     private final class SubtitleMenu: NSMenu, NSMenuDelegate {
